@@ -2041,6 +2041,55 @@ class TestSQLite(Validator):
         self.validate_identity(
             "CREATE TABLE store (store_id INTEGER PRIMARY KEY AUTOINCREMENT, mgr_id INTEGER NOT NULL UNIQUE REFERENCES staff ON UPDATE CASCADE)"
         )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, UNIQUE (a) CONSTRAINT one)",
+            "CREATE TABLE t1 (a, UNIQUE (a))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a INTEGER, b INTEGER, PRIMARY KEY (a, b) CONSTRAINT one)",
+            "CREATE TABLE t1 (a INTEGER, b INTEGER, PRIMARY KEY (a, b))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, CHECK (a > 0) CONSTRAINT one)",
+            "CREATE TABLE t1 (a, CHECK (a > 0))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, FOREIGN KEY (a) REFERENCES t2 (a) CONSTRAINT one)",
+            "CREATE TABLE t1 (a, FOREIGN KEY (a) REFERENCES t2 (a))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, UNIQUE (a) ON CONFLICT REPLACE CONSTRAINT one)",
+            "CREATE TABLE t1 (a, UNIQUE (a) ON CONFLICT REPLACE)",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, UNIQUE (a) CONSTRAINT one CHECK (a > 0))",
+            "CREATE TABLE t1 (a, UNIQUE (a), CONSTRAINT one CHECK (a > 0))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, CONSTRAINT one UNIQUE (a) CONSTRAINT two)",
+            "CREATE TABLE t1 (a, CONSTRAINT one UNIQUE (a))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, CONSTRAINT one CONSTRAINT two CHECK (a > 0))",
+            "CREATE TABLE t1 (a, CONSTRAINT two CHECK (a > 0))",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a, CONSTRAINT one)",
+            "CREATE TABLE t1 (a)",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a INTEGER UNIQUE CONSTRAINT one)",
+            "CREATE TABLE t1 (a INTEGER UNIQUE)",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a INTEGER UNIQUE CONSTRAINT one NOT NULL)",
+        )
+        self.validate_identity(
+            "CREATE TABLE t1 (a INTEGER CONSTRAINT one)",
+            "CREATE TABLE t1 (a INTEGER)",
+        )
+        with self.assertRaises(ParseError):
+            parse_one("CREATE TABLE t1 (a, CONSTRAINT)", read="sqlite")
 
     def test_table_options(self):
         self.validate_identity("CREATE TABLE t (a INTEGER PRIMARY KEY, b TEXT) STRICT")

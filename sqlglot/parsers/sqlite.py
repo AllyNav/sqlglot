@@ -420,3 +420,80 @@ class SQLiteParser(parser.Parser):
             )
 
         return this
+
+    def _parse_constraint_name(self) -> exp.Expr | None:
+        name = None
+        while self._match(TokenType.CONSTRAINT) and not self._match_texts(
+            self.RESERVED_CONSTRAINT_KINDS, advance=False
+        ):
+            parsed_name = self._parse_id_var()
+            if not parsed_name:
+                self.raise_error("Expected constraint name after CONSTRAINT")
+            name = parsed_name
+        return name
+
+    def _parse_column_constraint(self) -> exp.Expr | None:
+        name = self._parse_constraint_name()
+        if name is not None:
+            constraint = super()._parse_column_constraint()
+            if isinstance(constraint, exp.ColumnConstraint):
+                if not constraint.this:
+                    constraint.set("this", name)
+                return constraint
+            # SQLite allows standalone or trailing `CONSTRAINT <name>` as a no-op.
+            return None
+        return super()._parse_column_constraint()
+
+    def _parse_constraint(self) -> exp.Expr | None:
+        name = self._parse_constraint_name()
+        if name is not None:
+            expressions = self._parse_unnamed_constraints()
+            if not expressions:
+                # SQLite's grammar accepts a dangling `CONSTRAINT <name>` with no
+                # following constraint and ignores it.
+                return None
+            return self.expression(exp.Constraint(this=name, expressions=expressions))
+        return self._parse_unnamed_constraint(constraints=self.SCHEMA_UNNAMED_CONSTRAINTS)
+
+    def _parse_schema(self, this: exp.Expr | None = None) -> exp.Expr | None:
+        index = self._index
+        if not self._match(TokenType.L_PAREN):
+            return this
+
+        if self._match_set(self.SELECT_START_TOKENS) or self._is_table_query():
+            self._retreat(index)
+            return this
+
+        args: list[exp.Expr] = []
+        while True:
+            last: exp.Expr | None = None
+            before = self._index
+            constraint = self._parse_constraint()
+            if constraint is not None:
+                args.append(constraint)
+                last = constraint
+                # SQLite's tconscomma allows consecutive table constraints without a comma.
+                while self._curr and self._curr.token_type not in (
+                    TokenType.COMMA,
+                    TokenType.R_PAREN,
+                ):
+                    prev_index = self._index
+                    next_constraint = self._parse_constraint()
+                    if next_constraint is not None:
+                        args.append(next_constraint)
+                        last = next_constraint
+                    elif self._index == prev_index:
+                        break
+            elif self._index == before:
+                field_def = self._parse_field_def()
+                if field_def is not None:
+                    args.append(field_def)
+                    last = field_def
+
+            if not self._match(TokenType.COMMA):
+                break
+            if isinstance(last, exp.Expr):
+                self._add_comments(last)
+
+        self._match_r_paren()
+        return self.expression(exp.Schema(this=this, expressions=args))

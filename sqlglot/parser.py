@@ -8560,7 +8560,10 @@ class Parser:
         if (
             self._curr
             and self._curr.token_type != TokenType.IDENTIFIER
-            and self._curr.text.upper() in self.CONSTRAINT_PARSERS
+            and (
+                self._curr.token_type == TokenType.CONSTRAINT
+                or self._curr.text.upper() in self.CONSTRAINT_PARSERS
+            )
         ):
             return None
         return self._parse_id_var(any_token=False)
